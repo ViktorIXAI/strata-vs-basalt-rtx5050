@@ -1,0 +1,9 @@
+01:40:44 HEALTH_OK starting arm strata
+Traceback (most recent call last):
+  File "[account-home-redacted]/bench/telem101.py", line 127, in <module>
+    g = gpu()
+        ^^^^^
+  File "[account-home-redacted]/bench/telem101.py", line 59, in gpu
+    sm_clock=int(sm), gpu_temp=int(t))
+                               ^^^^^^
+ValueError: invalid literal for int() with base 10: '27.91'

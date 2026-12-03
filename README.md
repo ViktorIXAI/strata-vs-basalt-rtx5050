@@ -3,7 +3,7 @@
 A head-to-head of two engines for the same MoE model family, on a low-RAM desktop
 server, where most experts do not fit in either VRAM or RAM and must stream from NVMe.
 
-**Status: three arms complete (Strata default, Basalt, Strata tuned) — full comparison published (last update: 2026-12-03).**
+**Status: six arms complete — IQ3_S trio (Strata / Basalt / Strata tuned) and IQ2_XS trio (Strata / Basalt / Strata + tail-skip). Full comparison published (last update: 2026-12-03).**
 
 ## Setup
 
@@ -77,11 +77,46 @@ on an RTX 3060 12 GB / 46 GiB DDR5 box reached 27-32 tok/s in file mode and
 DDR4 box cannot reach that residency, which is the real gap on this machine,
 not the GPU: both cards sat at 62-70 W during decode.
 
+### IQ2_XS round — same box, one quant smaller
+
+The 31 GiB ceiling pointed at the quant: IQ2_XS is 68.0 GiB (Strata GGUF,
+same GSQ-RCO build) / 74.4 GiB (Basalt `UD-IQ2_XS.basalt`) instead of ~82-84,
+so a far larger share of experts stays resident. Both engines at the same
+fixture, KV int8, ctx 65 536; Strata arms keep the tuned residency config and
+`STRATA_ROUTE_PRIOR=1.5`; the third arm adds `STRATA_ROUTE_TAIL_SKIP=7`.
+
+| probe | Strata IQ2_XS | Basalt IQ2_XS | Strata IQ2_XS + tail-skip |
+|---|---|---|---|
+| correctness (7*8) | "56" | "56" | "56" |
+| prefill cold, 967 prompt tok (tok/s, mixed) | 101 | 37 | 110 |
+| prefill cold, 7 573 prompt tok | 336 | 207 | 361 |
+| prefill cold, 15 070 prompt tok | 562 | 228 | 556 |
+| decode warm (prompt-cached, tok/s) | 35.2 / 40.8 / 42.8 | 22.1 / 23.4 / 20.8 | 43.1 / 46.4 / 41.5 |
+| pure decode 300 tok (tok/s, client wall) | 26.6 | 15.6 | 31.4 |
+| expert-cache hit ratio (engine log) | 86.4 % | 12-30 % (SSD tier dominant) | 91-93 % |
+| avg / peak GPU watts | 76 / 110 | 65 / 73 | 79 / 108 |
+| NVMe read avg / peak (MiB/s) | 623 / 1 476 | 302 / 1 532 | 763 / 1 562 |
+| VRAM peak (MiB / 8 151) | 7 544 | 7 108 | 7 542 |
+| RAM used peak (MiB / 31 975) | 20 823 | 24 262 | 20 777 |
+| swap peak (MiB / 8 191) | 2 998 | 2 197 | 2 976 |
+| peak temps GPU / CPU pkg / NVMe | 54.3 C / 40 C / 45.9 C | 49.1 C / 50 C / 45.9 C | 56.3 C / 40 C / 47.9 C |
+
+Engine-side counters (for reference, not comparable to client wall rates):
+the tail-skip arm's own `done` lines report 41.9-44.3 tok/s on its 300-token
+decode probe, up from 33.9 in the plain IQ2_XS arm and 12.9 on IQ3_S.
+
 ## Verdict
 
-- **Decode, stock configs: Basalt wins** — 12.4 vs 8.5 tok/s pure, warm probes
-  17-22 vs 11-13 tok/s. Basalt keeps a much bigger expert set resident in RAM
-  (peak 23.9 GiB) and streams the rest, paying ~4x more NVMe traffic for it.
+- **The quant lever beats both engines** — moving Strata from IQ3_S to IQ2_XS
+  on the same tuned config raised pure decode 12.9 -> 26.6 tok/s, and adding
+  `STRATA_ROUTE_TAIL_SKIP=7` raised it to 31.4 (engine-side counters: 42-44).
+  IQ2_XS fits 91-93 % of routed experts in the 31 GiB of RAM where IQ3_S
+  managed 58-66 %. Basalt's IQ2_XS pack (74.4 GiB) did *not* improve it
+  (15.6 tok/s, hit 12-30 %, SSD-tier dominated) — its residency strategy does
+  not fit this RAM envelope.
+- **Net ranking on this box (decode):** Strata IQ2_XS + tail-skip (31.4) >
+  Strata IQ2_XS (26.6) > Basalt IQ2_XS (15.6) > Strata IQ3_S tuned (12.9) ≈
+  Basalt IQ3_XXS (12.4) > Strata IQ3_S stock (8.5).
 - **Tuning Strata to the same residency closes the gap** — tuned Strata decodes
   12.9 tok/s pure / 16-21 warm, statistically the same as Basalt on this box.
   The "fork is faster" claim is really "the fork defaults to residency; the

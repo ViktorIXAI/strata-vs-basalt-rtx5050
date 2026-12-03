@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "models": [
+    {
+      "model": "models/Qwen3.8-FN-UD-IQ2_XS.basalt",
+      "alias": "iq2xs",
+      "kv": "int8",
+      "max-context": 65536
+    }
+  ],
+  "engine": { "resident-experts": true },
+  "server": { "host": "127.0.0.1", "port": 8080 }
+}
