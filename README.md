@@ -105,6 +105,25 @@ Engine-side counters (for reference, not comparable to client wall rates):
 the tail-skip arm's own `done` lines report 41.9-44.3 tok/s on its 300-token
 decode probe, up from 33.9 in the plain IQ2_XS arm and 12.9 on IQ3_S.
 
+### Context depth on the fastest arm (Strata IQ2_XS + tail-skip)
+
+Same box, `--max-context 131072` and `262144` profiles; client wall rates.
+
+| probe | ctx 128k | ctx 256k |
+|---|---|---|
+| standard 6-probe suite at 128k | prefill 102/567/782, warm 44.4/45.7/41.7, decode 30.3 | pending |
+| CTX~40k cold prefill | 36.5k tok in 48.8 s (748 tok/s mixed), warm re-read 35.2 tok/s | — |
+| CTX~100k cold prefill | 94.8k tok in 110.3 s (860 tok/s mixed), warm re-read 37.7 tok/s | pending |
+| needle recall at ~92k depth | found (1.6 s on prompt-cache hit, see `results/strata-iq2xs-128k/needle-strata-iq2xs-128k.txt`) | pending |
+| GPU watts avg/peak at depth | 94 / 121 W | pending |
+| VRAM peak / RAM peak / swap peak | 7 644 MiB / 23 450 MiB / 3 462 MiB | pending |
+
+Notes: the 60-token warm probes at depth also spent most of their budget on
+reasoning tokens; engine-side `done` rates on the same requests read 44-49
+tok/s. One needle pass at 94.8k initially hit the thinking budget and
+returned an empty answer field at `max_tokens=40` — re-run at 600 tokens
+recalled the number; disclosed in the needle file.
+
 ## Verdict
 
 - **The quant lever beats both engines** — moving Strata from IQ3_S to IQ2_XS

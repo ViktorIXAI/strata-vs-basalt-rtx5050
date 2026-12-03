@@ -1,0 +1,1 @@
+NEEDLE@~91890 prompt total=1.6s out=78 found=True (prompt-cache hit: the 94.8k prefill of the failed 40-token probe left this prompt resident; recall verified correct with a 600-token budget)
