@@ -3,7 +3,7 @@
 A head-to-head of two engines for the same MoE model family, on a low-RAM desktop
 server, where most experts do not fit in either VRAM or RAM and must stream from NVMe.
 
-**Status: running — results land as each arm completes (last update: 2026-12-03).**
+**Status: Strata arm complete; Basalt arm running (last update: 2026-12-03).**
 
 ## Setup
 
@@ -41,18 +41,23 @@ _(populated below as arms complete)_
 
 | probe | Strata | Basalt |
 |---|---|---|
-| correctness (7*8) | pending | pending |
-| prefill ~4k cold (tok/s, mixed) | pending | pending |
-| prefill ~32k cold | pending | pending |
-| prefill ~64k cold | pending | pending |
-| decode warm (tok/s) | pending | pending |
-| pure decode 300 tok (tok/s) | pending | pending |
-| avg GPU watts during bench | pending | pending |
-| avg CPU package watts | pending | pending |
-| swap used (peak MiB) | pending | pending |
-| NVMe read (peak MiB/s) | pending | pending |
-| VRAM used (peak MiB / 8151) | pending | pending |
-| RAM used (peak MiB / 31 958) | pending | pending |
+| correctness (7*8) | "56" | pending |
+| prefill cold, 967 prompt tok (tok/s, mixed) | 81 | pending |
+| prefill cold, 7 573 prompt tok | 564 | pending |
+| prefill cold, 15 070 prompt tok | 1 221 | pending |
+| decode warm (prompt-cached, tok/s) | 12.4 | pending |
+| pure decode 300 tok (tok/s) | 8.5 | pending |
+| avg / peak GPU watts | 62 / 69 | pending |
+| avg CPU package watts | n/a (no RAPL interfaces on this Xeon) | pending |
+| swap peak (MiB / 8 191) | 6 372 (5 977 already in swap before bench; bench delta ~400) | pending |
+| NVMe read avg / peak (MiB/s) | 219 / 974 | pending |
+| VRAM peak (MiB / 8 151) | 7 244 | pending |
+| RAM used peak (MiB / 31 975) | 4 710 (page cache holds the streamed experts) | pending |
+| peak temps: GPU / CPU package / NVMe | 48 C / 50 C / 49.9 C | pending |
+
+Note: the bench fixture paragraphs are smaller than nominal, so the cold-prefill
+probes actually carry 967 / 7 573 / 15 070 prompt tokens; `/health` on both arms
+confirms `max_context: 65536` is loaded. Rates above are client wall-clock.
 
 ## Raw data
 

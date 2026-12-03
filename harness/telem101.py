@@ -54,9 +54,13 @@ def gpu():
         "--query-gpu=power.draw,utilization.gpu,memory.used,memory.total,clocks.sm,temperature.gpu",
         "--format=csv,noheader,nounits"], capture_output=True, text=True)
     if q.returncode: return None
-    p, u, mu, mt, sm, t = [x.strip() for x in q.stdout.strip().split(",")]
-    return dict(gpu_w=float(p), gpu_util=int(u), vram_used=int(mu), vram_total=int(mt),
-                sm_clock=int(sm), gpu_temp=int(t))
+    f = [x.strip() for x in q.stdout.strip().split(",")]
+    if len(f) < 6: return None
+    def num(x):
+        try: return float(x)
+        except Exception: return None
+    return dict(gpu_w=num(f[0]), gpu_util=num(f[1]), vram_used=num(f[2]), vram_total=num(f[3]),
+                sm_clock=num(f[4]), gpu_temp=num(f[5]))
 
 def procs():
     q = subprocess.run(["ps", "-eo", "comm,rss,pcpu", "--sort=-rss"], capture_output=True, text=True)
