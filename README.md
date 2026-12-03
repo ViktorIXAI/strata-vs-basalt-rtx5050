@@ -111,12 +111,18 @@ Same box, `--max-context 131072` and `262144` profiles; client wall rates.
 
 | probe | ctx 128k | ctx 256k |
 |---|---|---|
-| standard 6-probe suite at 128k | prefill 102/567/782, warm 44.4/45.7/41.7, decode 30.3 | pending |
+| standard 6-probe suite at 128k | prefill 102/567/782, warm 44.4/45.7/41.7, decode 30.3 | — |
+| CTX~100k cold prefill | 94.8k tok in 110.3 s (860 tok/s mixed), warm re-read 37.7 tok/s | 94.8k tok in 146.5 s (647 tok/s mixed), warm re-read 29.9 tok/s |
+| CTX~200k cold prefill | — | 194.4k tok in 178.6 s (1 088 tok/s mixed), warm re-read 39.7 tok/s |
+| needle recall | found at ~92k (1.6 s on prompt-cache hit, see needle file) | **found at 224.7k depth** (84.2 s cold) |
+| GPU watts avg/peak at depth | 94 / 121 W | 97 / 114 W |
+| VRAM peak / RAM peak / swap peak | 7 644 / 23 450 / 3 462 MiB | 7 668 / 23 102 / 2 977 MiB |
 | CTX~40k cold prefill | 36.5k tok in 48.8 s (748 tok/s mixed), warm re-read 35.2 tok/s | — |
-| CTX~100k cold prefill | 94.8k tok in 110.3 s (860 tok/s mixed), warm re-read 37.7 tok/s | pending |
-| needle recall at ~92k depth | found (1.6 s on prompt-cache hit, see `results/strata-iq2xs-128k/needle-strata-iq2xs-128k.txt`) | pending |
-| GPU watts avg/peak at depth | 94 / 121 W | pending |
-| VRAM peak / RAM peak / swap peak | 7 644 MiB / 23 450 MiB / 3 462 MiB | pending |
+
+Engine note printed at 256k start: "short of GPU memory: more is read from
+RAM and the SSD, expect it to be slower (KV window 8192 tokens in VRAM, the
+rest read from RAM)" — i.e. the model fits, only the KV cache spills to RAM,
+and decode at full depth still runs 30-40 tok/s.
 
 Notes: the 60-token warm probes at depth also spent most of their budget on
 reasoning tokens; engine-side `done` rates on the same requests read 44-49
