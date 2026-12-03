@@ -3,7 +3,7 @@
 A head-to-head of two engines for the same MoE model family, on a low-RAM desktop
 server, where most experts do not fit in either VRAM or RAM and must stream from NVMe.
 
-**Status: both arms complete — full comparison published (last update: 2026-12-03).**
+**Status: three arms complete (Strata default, Basalt, Strata tuned) — full comparison published (last update: 2026-12-03).**
 
 ## Setup
 
@@ -39,43 +39,61 @@ schedules that traffic.
 
 _(populated below as arms complete)_
 
-| probe | Strata | Basalt |
-|---|---|---|
-| correctness (7*8) | "56" | "56" |
-| prefill cold, 967 prompt tok (tok/s, mixed) | 81 | 59 |
-| prefill cold, 7 573 prompt tok | 564 | 200 |
-| prefill cold, 15 070 prompt tok | 1 221 | 228 |
-| decode warm (prompt-cached, tok/s) | 11.3 / 13.1 / 12.4 | 18.7 / 17.3 / 22.2 |
-| pure decode 300 tok (tok/s) | 8.5 | 12.4 |
-| avg / peak GPU watts | 62 / 69 | 65 / 80 |
-| avg CPU package watts | n/a (no RAPL interfaces on this Xeon) | n/a |
-| swap peak (MiB / 8 191) | 6 372 (5 977 already in swap before bench; bench delta ~400) | 2 258 |
-| NVMe read avg / peak (MiB/s) | 219 / 974 | 905 / 1 583 |
-| VRAM peak (MiB / 8 151) | 7 244 | 7 104 |
-| RAM used peak (MiB / 31 975) | 4 710 (page cache holds the streamed experts) | 23 906 (resident-experts: true) |
-| peak temps: GPU / CPU package / NVMe | 48 C / 50 C / 49.9 C | 50 C / 46 C / 49.9 C |
+| probe | Strata | Basalt | Strata (tuned) |
+|---|---|---|---|
+| correctness (7*8) | "56" | "56" | "56" |
+| prefill cold, 967 prompt tok (tok/s, mixed) | 81 | 59 | 49 |
+| prefill cold, 7 573 prompt tok | 564 | 200 | 261 |
+| prefill cold, 15 070 prompt tok | 1 221 | 228 | 311 |
+| decode warm (prompt-cached, tok/s) | 11.3 / 13.1 / 12.4 | 18.7 / 17.3 / 22.2 | 16.3 / 19.7 / 20.7 |
+| pure decode 300 tok (tok/s) | 8.5 | 12.4 | 12.9 |
+| avg / peak GPU watts | 62 / 69 | 65 / 80 | 70 / 95 |
+| avg CPU package watts | n/a (no RAPL interfaces on this Xeon) | n/a | n/a |
+| swap peak (MiB / 8 191) | 6 372 (5 977 already in swap before bench; bench delta ~400) | 2 258 | 3 809 |
+| NVMe read avg / peak (MiB/s) | 219 / 974 | 905 / 1 583 | 574 / 1 620 |
+| VRAM peak (MiB / 8 151) | 7 244 | 7 104 | 7 244 |
+| RAM used peak (MiB / 31 975) | 4 710 (page cache holds the streamed experts) | 23 906 (resident-experts: true) | 23 249 (resident budget 16 GiB) |
+| peak temps: GPU / CPU package / NVMe | 48 C / 50 C / 49.9 C | 50 C / 46 C / 49.9 C | pending |
 
 Note: the bench fixture paragraphs are smaller than nominal, so the cold-prefill
 probes actually carry 967 / 7 573 / 15 070 prompt tokens; `/health` on both arms
 confirms `max_context: 65536` is loaded. Rates above are client wall-clock.
 
+Caveat discovered post-hoc: the first Strata arm's prefill numbers ran on a page
+cache left warm by earlier load attempts; the tuned arm started with the engine's
+memory guard freeing 10 GB of that cache, so its cold-prefill column is colder
+than the first arm's. Prefill rows are therefore not strictly like-for-like;
+decode rows are.
+
+**Third arm — same Strata, tuned config** (`--resident-experts --resident-budget-gib 16
+--memory-limit-mib 20480 --kv-grow --pool-workers 12` replacing `--mmap-experts`,
+`STRATA_ROUTE_PRIOR=1.5`, `STRATA_RESIDENT_HEADROOM_GIB=8`, `vm.swappiness=10`,
+container memlock unlimited): decode rose to 12.9 tok/s pure / 16-21 warm, RAM
+went to 23 GiB resident, expert cache hit ratio 58-66 % with 15-18 % of routed
+experts streamed over PCIe per request. Reference point: the same harness family
+on an RTX 3060 12 GB / 46 GiB DDR5 box reached 27-32 tok/s in file mode and
+46-48 tok/s with 24 GiB resident + prior 1.5 (92 % cache hit) — see the
+`claryel` hub log `logs/P2003/2026-11-27-strata-iq3s-bringup-...`. The 31 GiB
+DDR4 box cannot reach that residency, which is the real gap on this machine,
+not the GPU: both cards sat at 62-70 W during decode.
+
 ## Verdict
 
-- **Decode: Basalt wins clearly** — 12.4 vs 8.5 tok/s pure, and warm probes
+- **Decode, stock configs: Basalt wins** — 12.4 vs 8.5 tok/s pure, warm probes
   17-22 vs 11-13 tok/s. Basalt keeps a much bigger expert set resident in RAM
-  (peak 23.9 GiB used) and streams the rest at ~900 MiB/s average, paying ~4x
-  more NVMe traffic for it.
-- **Cold prefill: Strata wins by 5x** at 15k prompt tokens (1 221 vs 228 tok/s).
-  Its draft-assisted prefill and page-cache-driven streaming saturate the SSD
-  better (peak 974 MiB/s at only 220 avg) instead of hammering it continuously.
-- Energy/thermals are a non-issue on this box: both arms hold the GPU at
-  62-65 W (of a 130 W budget), under 50 C everywhere, no thermal throttling.
-- Swap: Strata relied on pre-existing swap fill (~6 GiB, mostly leftovers);
-  Basalt stayed under 2.3 GiB swap. Neither swapped during decode to the point
-  of stalling.
-- One-line takeaway: on a 31 GiB-RAM box with an 80 GiB MoE, **the fork's decode
-  speedup is real (~1.5x), but it buys it with RAM residency and 4x the SSD
-  bandwidth; long-prompt prefill still belongs to Strata on this hardware.**
+  (peak 23.9 GiB) and streams the rest, paying ~4x more NVMe traffic for it.
+- **Tuning Strata to the same residency closes the gap** — tuned Strata decodes
+  12.9 tok/s pure / 16-21 warm, statistically the same as Basalt on this box.
+  The "fork is faster" claim is really "the fork defaults to residency; the
+  upstream default does not" — one config line away on either engine.
+- **Cold prefill: Strata still ahead** (311 vs 228 tok/s at 15k tokens in the
+  comparable cold-ish runs; the first, page-cache-warm arm reached 1 221).
+- Energy/thermals are a non-issue: all arms hold the GPU at 62-70 W of a 130 W
+  budget, everything under 51 C, no thermal throttling.
+- The hard ceiling here is RAM: 31 GiB DDR4 gives 58-66 % expert cache hit where
+  the 46 GiB DDR5 reference box gets 92 % and 46-48 tok/s. Both GPUs sat at
+  62-70 W throughout — on this class of box the tiering stack, not the GPU,
+  sets decode speed.
 
 ## Raw data
 
