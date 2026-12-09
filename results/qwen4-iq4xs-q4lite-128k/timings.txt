@@ -1,0 +1,1 @@
+strata-q4lite-rtx5050 short=25s long=80s
